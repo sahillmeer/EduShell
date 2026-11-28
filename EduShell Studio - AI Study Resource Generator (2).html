@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduShell Studio — Instant AI Study Resource Generator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- html2pdf.js for true one-click PDF download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- KaTeX for crisp textbook-grade math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Smooth card lift inspired by aiedushell.in/tools */
+    .tool-card {
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .tool-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(79, 70, 229, 0.06);
+      border-color: #c7d2fe;
+    }
+
+    /* Shimmer skeleton animation */
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite linear;
+    }
+
+    /* Hide answer blocks cleanly when answer key is toggled off */
+    .hide-answers .answer-block {
+      display: none !important;
+    }
+
+    /* Print & PDF formatting adjustments */
+    .pdf-document {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    .pdf-page-break {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+      }
+      #printable-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo -->
+      <button onclick="switchView('hub')" class="flex items-center gap-2.5 text-left group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 flex items-center justify-center text-white shadow-sm shadow-indigo-200 group-hover:scale-105 transition-transform">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-bold text-slate-900 tracking-tight text-lg">EduShell</span>
+            <span class="text-xs font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-600 border border-indigo-100">AI Tools</span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden sm:block leading-none mt-0.5">Instant Study Resource Suite</p>
+        </div>
+      </button>
+
+      <!-- Center Quick Tool Pills (Desktop) -->
+      <nav id="top-tool-pills" class="hidden xl:flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl border border-slate-200/70">
+        <!-- Populated dynamically via JS -->
+      </nav>
+
+      <!-- Right Status Badge & Hub Button -->
+      <div class="flex items-center gap-2.5">
+        <div class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-medium">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          No Login • 1-Click PDF
+        </div>
+        <button id="nav-all-tools-btn" onclick="switchView('hub')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:text-indigo-600 transition-colors flex items-center gap-1.5 shadow-2xs">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.75h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
+          </svg>
+          All Tools
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+
+    <!-- ==================== VIEW 1: TOOL HUB DASHBOARD ==================== -->
+    <section id="view-hub" class="space-y-8">
+      <!-- Hero Banner -->
+      <div class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-10 shadow-xs relative overflow-hidden">
+        <div class="absolute -top-24 -right-24 w-72 h-72 bg-indigo-50 rounded-full blur-3xl opacity-70 pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-72 h-72 bg-emerald-50 rounded-full blur-3xl opacity-70 pointer-events-none"></div>
+
+        <div class="relative max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-semibold mb-4">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+            Zero Setup • Enter Book & Chapter, Export PDF Instantly
+          </div>
+          <h1 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            Turn any <span class="text-indigo-600">Book or Chapter</span> into structured study material in seconds.
+          </h1>
+          <p class="mt-3 text-slate-600 text-sm sm:text-base leading-relaxed max-w-2xl">
+            Pick a study tool below, enter your book title and chapter name, and download print-ready PDF worksheets, full-book homework packs, oral viva decks, rapid revision sheets, or visual flowcharts.
+          </p>
+
+          <!-- Quick Launch Presets Bar -->
+          <div class="mt-6 pt-5 border-t border-slate-100">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">One-Click Sample Presets (Try Instantly):</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="launchPreset('worksheet', 'NCERT Class 12 Physics', 'Electrostatics & Gauss Law', 'chapter', 'Standard', 'Include derivations, conceptual MCQs, and 2 numericals')" class="text-xs font-medium px-3 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 transition-colors flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                Electrostatics Worksheet (NCERT 12)
+              </button>
+              <button onclick="launchPreset('book_worksheets', 'Concepts of Physics Vol 1 — HC Verma', '', 'book', 'Advanced', 'Cover mechanics chapters systematically with conceptual & numerical questions')" class="text-xs font-medium px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 transition-colors flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Whole Book Pack (HC Verma Vol 1)
+              </button>
+              <button onclick="launchPreset('oral_viva', 'NCERT Class 12 Chemistry', 'Aldehydes, Ketones and Carboxylic Acids', 'chapter', 'Standard', 'Focus on named reactions, chemical tests, and viva counter-questions')" class="text-xs font-medium px-3 py-2 rounded-xl bg-slate-50 hover:bg-amber-50 text-slate-700 hover:text-amber-700 border border-slate-200 hover:border-amber-200 transition-colors flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                Organic Chemistry Oral Viva
+              </button>
+              <button onclick="launchPreset('flowchart', 'NCERT Class 10 Biology', 'Life Processes — Nutrition & Respiration', 'chapter', 'Foundation', 'Show clear step-by-step pathways and organ connections')" class="text-xs font-medium px-3 py-2 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 hover:border-sky-200 transition-colors flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                Life Processes Concept Flowchart
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">AI Study & Teaching Tools</h2>
+          <p class="text-xs text-slate-500">Select any specialized generator to open its workspace</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5" id="category-filters">
+          <button onclick="filterTools('all')" data-cat="all" class="cat-btn active px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-2xs transition-colors">All Tools (6)</button>
+          <button onclick="filterTools('practice')" data-cat="practice" class="cat-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Worksheets & Homework</button>
+          <button onclick="filterTools('revision')" data-cat="revision" class="cat-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Revision & Oral Viva</button>
+          <button onclick="filterTools('visual')" data-cat="visual" class="cat-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Visual Diagrams</button>
+        </div>
+      </div>
+
+      <!-- 6-Card Grid (Inspired by aiedushell.in/tools) -->
+      <div id="tools-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: INTERACTIVE TOOL WORKSPACE ==================== -->
+    <section id="view-workspace" class="hidden space-y-6">
+      <!-- Breadcrumb & Tool Switcher Strip -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs no-print">
+        <div class="flex items-center gap-3">
+          <button onclick="switchView('hub')" class="p-2 rounded-xl border border-slate-200 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors" title="Back to All Tools">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+            </svg>
+          </button>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="ws-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">TOOL</span>
+              <h2 id="ws-title" class="text-base sm:text-lg font-bold text-slate-900">Chapter Worksheet Generator</h2>
+            </div>
+            <p id="ws-subtitle" class="text-xs text-slate-500 mt-0.5">Generate structured practice sheets with toggleable answer keys.</p>
+          </div>
+        </div>
+
+        <!-- Mobile/Tablet Tool Selector Dropdown -->
+        <div class="flex items-center gap-2">
+          <label for="ws-tool-select" class="text-xs font-medium text-slate-500 hidden md:inline">Switch Tool:</label>
+          <select id="ws-tool-select" onchange="selectTool(this.value)" class="text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <!-- Populated dynamically -->
+          </select>
+        </div>
+      </div>
+
+      <!-- Two-Column Workspace Layout: Left Configuration | Right Live Document Preview -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT PANEL: Input Controls (4 Columns on Desktop) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5 no-print lg:sticky lg:top-20">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+              </svg>
+              Resource Parameters
+            </h3>
+            <button type="button" onclick="fillSampleForCurrentTool()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline">
+              Fill Sample
+            </button>
+          </div>
+
+          <form id="generator-form" onsubmit="handleGenerate(event)" class="space-y-4">
+            <!-- Scope Toggle: Single Chapter vs Whole Book -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Coverage Scope</label>
+              <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+                <button type="button" id="scope-chapter-btn" onclick="setScope('chapter')" class="py-2 px-3 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-2xs transition-all">
+                  Single Chapter
+                </button>
+                <button type="button" id="scope-book-btn" onclick="setScope('book')" class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                  Whole Book
+                </button>
+              </div>
+            </div>
+
+            <!-- Book Title & Class/Subject -->
+            <div>
+              <label for="input-book" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Book Title & Class / Subject <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="input-book"
+                required
+                placeholder="e.g., NCERT Class 12 Physics or Atomic Habits"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow"
+              />
+            </div>
+
+            <!-- Chapter Name / Topic -->
+            <div id="chapter-input-wrapper">
+              <label for="input-chapter" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Chapter Name or Topic <span id="chapter-req-star" class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="input-chapter"
+                required
+                placeholder="e.g., Chapter 4: Moving Charges and Magnetism"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow"
+              />
+              <p id="whole-book-hint" class="hidden text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                Whole Book Mode active: AI will structure content across all major units/chapters of the book.
+              </p>
+            </div>
+
+            <!-- Difficulty & Item Count Row -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="input-difficulty" class="block text-xs font-semibold text-slate-700 mb-1.5">Difficulty Level</label>
+                <select id="input-difficulty" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Foundation">Foundation (Basic)</option>
+                  <option value="Standard" selected>Standard (Exam Level)</option>
+                  <option value="Advanced">Advanced / HOTS</option>
+                </select>
+              </div>
+              <div>
+                <label for="input-count" class="block text-xs font-semibold text-slate-700 mb-1.5">Length / Depth</label>
+                <select id="input-count" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Concise">Concise (Quick)</option>
+                  <option value="Standard" selected>Standard (Balanced)</option>
+                  <option value="Comprehensive">Comprehensive (Full)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Optional Focus / Custom Instructions -->
+            <div>
+              <label for="input-notes" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                Focus Area / Instructions <span class="text-slate-400 font-normal">(Optional)</span>
+              </label>
+              <textarea
+                id="input-notes"
+                rows="2"
+                placeholder="e.g., Focus on numerical problems, key formulas, or CBSE board-style assertion-reason questions..."
+                class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              ></textarea>
+            </div>
+
+            <!-- Generate Button -->
+            <button
+              type="submit"
+              id="generate-btn"
+              class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm shadow-sm shadow-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
+              </svg>
+              <span>Generate Study Resource</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- RIGHT PANEL: Document Preview & 1-Click PDF Export (8 Columns on Desktop) -->
+        <div class="lg:col-span-8 space-y-4">
+
+          <!-- Action Toolbar (Sticky above generated document) -->
+          <div id="output-toolbar" class="hidden bg-white rounded-2xl border border-slate-200 p-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-2xs no-print">
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Toggle Answer Key -->
+              <button
+                type="button"
+                id="toggle-answers-btn"
+                onclick="toggleAnswerKey()"
+                class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-1.5 transition-colors"
+              >
+                <svg id="eye-icon" class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span id="toggle-answers-label">Answers: Visible</span>
+              </button>
+
+              <!-- Oral Quiz Mode Toggle (Shown for Oral Viva Tool) -->
+              <button
+                type="button"
+                id="toggle-quiz-mode-btn"
+                onclick="toggleOralQuizMode()"
+                class="hidden px-3 py-2 rounded-xl text-xs font-semibold border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 flex items-center gap-1.5 transition-colors"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+                </svg>
+                <span id="quiz-mode-label">Interactive Oral Drill</span>
+              </button>
+
+              <!-- Copy Text Button -->
+              <button
+                type="button"
+                onclick="copyGeneratedText()"
+                class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 transition-colors"
+              >
+                <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                </svg>
+                Copy Text
+              </button>
+            </div>
+
+            <!-- PRIMARY 1-CLICK PDF DOWNLOAD BUTTON -->
+            <button
+              type="button"
+              id="download-pdf-btn"
+              onclick="exportToPDF()"
+              class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm shadow-emerald-200 flex items-center gap-2 transition-all cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              <span id="pdf-btn-text">Download PDF</span>
+            </button>
+          </div>
+
+          <!-- Empty Initial Placeholder State -->
+          <div id="empty-state" class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 sm:p-16 text-center space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto border border-indigo-100">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+            </div>
+            <div class="max-w-md mx-auto">
+              <h3 class="text-base font-bold text-slate-900">Your Generated Resource Appears Here</h3>
+              <p class="text-xs sm:text-sm text-slate-500 mt-1">
+                Enter your <span class="font-semibold text-slate-700">Book Title</span> and <span class="font-semibold text-slate-700">Chapter Name</span> on the left and click <span class="font-semibold text-indigo-600">Generate Study Resource</span>. You can export the result as a clean PDF in one click.
+              </p>
+            </div>
+            <div class="pt-2">
+              <button type="button" onclick="fillSampleForCurrentTool(true)" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold transition-colors">
+                Try with a Sample Chapter Now →
+              </button>
+            </div>
+          </div>
+
+          <!-- Loading Skeleton State -->
+          <div id="loading-state" class="hidden bg-white rounded-2xl border border-slate-200 p-6 sm:p-10 space-y-6">
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin"></div>
+              <div>
+                <p id="loading-title" class="text-sm font-bold text-slate-900">Synthesizing structured study material...</p>
+                <p id="loading-sub" class="text-xs text-slate-500">Crafting textbook-grade questions, formulas, and explanations</p>
+              </div>
+            </div>
+            <div class="space-y-3 pt-2">
+              <div class="h-6 w-2/3 rounded-lg skeleton"></div>
+              <div class="h-4 w-1/3 rounded-lg skeleton"></div>
+              <div class="h-24 w-full rounded-xl skeleton mt-4"></div>
+              <div class="h-24 w-full rounded-xl skeleton"></div>
+              <div class="h-24 w-full rounded-xl skeleton"></div>
+            </div>
+          </div>
+
+          <!-- Interactive Oral Drill Flashcard Overlay (Only used when Oral Quiz Mode is active) -->
+          <div id="oral-quiz-container" class="hidden bg-white rounded-2xl border border-amber-200 p-6 sm:p-8 shadow-sm space-y-6 no-print">
+            <!-- Rendered dynamically when Oral Quiz mode is toggled -->
+          </div>
+
+          <!-- Printable / Exportable Document Sheet -->
+          <div id="printable-wrapper" class="hidden">
+            <div id="printable-sheet" class="pdf-document bg-white rounded-2xl border border-slate-200 p-6 sm:p-10 shadow-xs">
+              <!-- Rendered dynamically with structured JSON content -->
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Minimal Clean Footer -->
+  <footer class="border-t border-slate-200 bg-white mt-12 py-6 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <p><span class="font-semibold text-slate-700">EduShell Studio</span> — Instant AI Worksheets, Homework, Oral Viva & Concept Flowcharts.</p>
+      <p>No account required • Ready for 1-click PDF printing</p>
+    </div>
+  </footer>
+
+  <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+  <script>
+    // Gemini API Configuration (Runtime provides key automatically)
+    const apiKey = "";
+    const GEMINI_MODEL = "gemini-3-flash-preview";
+
+    // Tool Definitions matching user requirements and aiedushell.in/tools aesthetic
+    const TOOLS = [
+      {
+        id: 'worksheet',
+        name: 'Chapter Worksheet Generator',
+        shortName: 'Worksheet',
+        category: 'practice',
+        badge: 'Practice Sheet',
+        accent: 'indigo',
+        defaultScope: 'chapter',
+        description: 'Structured printable worksheets with MCQs, fill-in-the-blanks, short & long answer problems, plus a toggleable Answer Key.',
+        sampleBook: 'NCERT Class 12 Physics',
+        sampleChapter: 'Chapter 1: Electric Charges and Fields',
+        sampleNotes: 'Include conceptual MCQs, assertion-reason, and 2 step-by-step numericals',
+        icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z"/></svg>`
+      },
+      {
+        id: 'homework',
+        name: 'Homework Builder (Chapter or Book)',
+        shortName: 'Homework',
+        category: 'practice',
+        badge: 'Assignment',
+        accent: 'blue',
+        defaultScope: 'chapter',
+        description: 'Graded homework assignments for a single chapter or an entire book with clear point weights, hints, and solutions.',
+        sampleBook: 'RD Sharma Class 10 Mathematics',
+        sampleChapter: 'Quadratic Equations',
+        sampleNotes: 'Mix of nature of roots, factorization, and word problems',
+        icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/></svg>`
+      },
+      {
+        id: 'book_worksheets',
+        name: 'Whole Book Worksheet Suite',
+        shortName: 'Whole Book Pack',
+        category: 'practice',
+        badge: 'Full Book',
+        accent: 'emerald',
+        defaultScope: 'book',
+        description: 'Comprehensive multi-unit worksheet pack covering every major chapter of an entire textbook in one unified PDF.',
+        sampleBook: 'NCERT Class 10 Science',
+        sampleChapter: '',
+        sampleNotes: 'Cover Physics, Chemistry, and Biology chapters unit by unit',
+        icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/></svg>`
+      },
+      {
+        id: 'oral_viva',
+        name: 'Oral & Viva Question Bank',
+        shortName: 'Oral & Viva',
+        category: 'revision',
+        badge: 'Viva + Quiz Mode',
+        accent: 'amber',
+        defaultScope: 'chapter',
+        description: 'Examiner-style oral viva questions with follow-up probing prompts, model answers, and interactive Flashcard Quiz Mode.',
+        sampleBook: 'NCERT Class 12 Biology',
+        sampleChapter: 'Molecular Basis of Inheritance',
+        sampleNotes: 'Focus on DNA replication enzymes, lac operon, and experimental proofs',
+        icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>`
+      },
+      {
+        id: 'revision',
+        name: 'Rapid Revision Sheet',
+        shortName: 'Revision Sheet',
+        category: 'revision',
+        badge: 'Cheat Sheet',
+        accent: 'purple',
+        defaultScope: 'chapter',
+        description: 'High-yield exam revision sheet with core definitions, essential formulas/laws, common traps, and memory hooks.',
+        sampleBook: 'NCERT Class 11 Chemistry',
+        sampleChapter: 'Thermodynamics',
+        sampleNotes: 'Highlight sign conventions for work/heat, Hess Law, and Gibbs free energy',
+        icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/></svg>`
+      },
+      {
+        id: 'flowchart',
+        name: 'Visual Concept Flowchart',
+        shortName: 'Flowchart',
+        category: 'visual',
+        badge: 'Visual Diagram',
+        accent: 'sky',
+        defaultScope: 'chapter',
+        description: 'Generates a structured visual concept flowchart diagram with connected nodes, branches, and a clean study summary.',
+        sampleBook: 'NCERT Class 10 History',
+        sampleChapter: 'The Rise of Nationalism in Europe',
+        sampleNotes: 'Trace chronological milestones from 1789 French Revolution to German & Italian Unification',
+        icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>`
+      }
+    ];
+
+    // Application State
+    let state = {
+      currentView: 'hub',
+      activeToolId: 'worksheet',
+      scope: 'chapter',
+      showAnswers: true,
+      oralQuizMode: false,
+      oralQuizIndex: 0,
+      oralQuizRevealed: false,
+      lastGeneratedData: null,
+      lastMeta: null
+    };
+
+    // Accent style lookup for Tailwind classes
+    const ACCENT_STYLES = {
+      indigo: { bg: 'bg-indigo-50', text: 'text-indigo-600', border: 'border-indigo-100', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200/70' },
+      blue:   { bg: 'bg-blue-50',   text: 'text-blue-600',   border: 'border-blue-100',   badge: 'bg-blue-50 text-blue-700 border-blue-200/70' },
+      emerald:{ bg: 'bg-emerald-50',text: 'text-emerald-600',border: 'border-emerald-100',badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/70' },
+      amber:  { bg: 'bg-amber-50',  text: 'text-amber-600',  border: 'border-amber-100',  badge: 'bg-amber-50 text-amber-700 border-amber-200/70' },
+      purple: { bg: 'bg-purple-50', text: 'text-purple-600', border: 'border-purple-100', badge: 'bg-purple-50 text-purple-700 border-purple-200/70' },
+      sky:    { bg: 'bg-sky-50',    text: 'text-sky-600',    border: 'border-sky-100',    badge: 'bg-sky-50 text-sky-700 border-sky-200/70' }
+    };
+
+    // Initialize UI on Load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderTopPills();
+      renderToolCards('all');
+      populateToolSelect();
+      selectTool('worksheet', false);
+    });
+
+    // Show non-intrusive toast message
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white border-rose-700'
+        : type === 'success'
+        ? 'bg-emerald-600 text-white border-emerald-700'
+        : 'bg-slate-900 text-white border-slate-800';
+
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium shadow-lg border ${colors} transition-all duration-300 transform translate-y-2 opacity-0`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Render top quick-switcher pills
+    function renderTopPills() {
+      const nav = document.getElementById('top-tool-pills');
+      nav.innerHTML = TOOLS.map(t => `
+        <button
+          onclick="openToolWorkspace('${t.id}')"
+          data-pill="${t.id}"
+          class="top-pill px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-white/70 transition-all"
+        >
+          ${t.shortName}
+        </button>
+      `).join('');
+    }
+
+    // Render 6 tool cards on the Hub Dashboard
+    function renderToolCards(category) {
+      const grid = document.getElementById('tools-grid');
+      const filtered = category === 'all' ? TOOLS : TOOLS.filter(t => t.category === category);
+
+      grid.innerHTML = filtered.map(tool => {
+        const style = ACCENT_STYLES[tool.accent] || ACCENT_STYLES.indigo;
+        return `
+          <div onclick="openToolWorkspace('${tool.id}')" class="tool-card cursor-pointer bg-white rounded-2xl border border-slate-200/90 p-6 flex flex-col justify-between group">
+            <div>
+              <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="w-12 h-12 rounded-2xl ${style.bg} ${style.text} border ${style.border} flex items-center justify-center group-hover:scale-105 transition-transform">
+                  ${tool.icon}
+                </div>
+                <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full border ${style.badge}">
+                  ${tool.badge}
+                </span>
+              </div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                ${tool.name}
+              </h3>
+              <p class="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                ${tool.description}
+              </p>
+            </div>
+
+            <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600">
+              <span>Open Generator</span>
+              <span class="w-7 h-7 rounded-lg bg-slate-50 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                </svg>
+              </span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Filter Hub cards by category
+    function filterTools(category) {
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        if (btn.dataset.cat === category) {
+          btn.className = 'cat-btn active px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-2xs transition-colors';
+        } else {
+          btn.className = 'cat-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors';
+        }
+      });
+      renderToolCards(category);
+    }
+
+    // Populate tool dropdown inside workspace
+    function populateToolSelect() {
+      const sel = document.getElementById('ws-tool-select');
+      sel.innerHTML = TOOLS.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+    }
+
+    // Switch between Hub and Workspace views
+    function switchView(view) {
+      state.currentView = view;
+      document.getElementById('view-hub').classList.toggle('hidden', view !== 'hub');
+      document.getElementById('view-workspace').classList.toggle('hidden', view !== 'workspace');
+
+      if (view === 'hub') {
+        document.querySelectorAll('.top-pill').forEach(p => {
+          p.classList.remove('bg-white', 'text-indigo-600', 'shadow-2xs');
+        });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Open workspace with a chosen tool
+    function openToolWorkspace(toolId) {
+      selectTool(toolId, true);
+      switchView('workspace');
+    }
+
+    // Select a tool and configure defaults
+    function selectTool(toolId, resetOutput = true) {
+      const tool = TOOLS.find(t => t.id === toolId) || TOOLS[0];
+      state.activeToolId = tool.id;
+
+      // Update top pill highlights
+      document.querySelectorAll('.top-pill').forEach(p => {
+        if (p.dataset.pill === tool.id) {
+          p.classList.add('bg-white', 'text-indigo-600', 'shadow-2xs');
+        } else {
+          p.classList.remove('bg-white', 'text-indigo-600', 'shadow-2xs');
+        }
+      });
+
+      document.getElementById('ws-tool-select').value = tool.id;
+      document.getElementById('ws-badge').textContent = tool.badge.toUpperCase();
+      document.getElementById('ws-title').textContent = tool.name;
+      document.getElementById('ws-subtitle').textContent = tool.description;
+
+      // Apply tool's default scope
+      setScope(tool.defaultScope);
+
+      // Show/Hide Oral Quiz button depending on tool
+      const quizBtn = document.getElementById('toggle-quiz-mode-btn');
+      quizBtn.classList.toggle('hidden', tool.id !== 'oral_viva');
+
+      // Show/Hide Answer toggle button (Flowchart & Revision have no hidden answers)
+      const ansBtn = document.getElementById('toggle-answers-btn');
+      const hasToggleableAnswers = ['worksheet', 'homework', 'book_worksheets', 'oral_viva'].includes(tool.id);
+      ansBtn.classList.toggle('hidden', !hasToggleableAnswers);
+
+      if (resetOutput) {
+        state.oralQuizMode = false;
+        document.getElementById('oral-quiz-container').classList.add('hidden');
+      }
+    }
+
+    // Set coverage scope: 'chapter' or 'book'
+    function setScope(scope) {
+      state.scope = scope;
+      const chapBtn = document.getElementById('scope-chapter-btn');
+      const bookBtn = document.getElementById('scope-book-btn');
+      const chapInput = document.getElementById('input-chapter');
+      const reqStar = document.getElementById('chapter-req-star');
+      const hint = document.getElementById('whole-book-hint');
+
+      if (scope === 'chapter') {
+        chapBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-indigo-700 shadow-2xs transition-all';
+        bookBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all';
+        chapInput.disabled = false;
+        chapInput.required = true;
+        chapInput.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+        reqStar.classList.remove('hidden');
+        hint.classList.add('hidden');
+      } else {
+        bookBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-emerald-700 shadow-2xs transition-all';
+        chapBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all';
+        chapInput.disabled = true;
+        chapInput.required = false;
+        chapInput.value = '';
+        chapInput.classList.add('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+        reqStar.classList.add('hidden');
+        hint.classList.remove('hidden');
+      }
+    }
+
+    // Fill sample values for current tool (optionally auto-run)
+    function fillSampleForCurrentTool(autoRun = false) {
+      const tool = TOOLS.find(t => t.id === state.activeToolId) || TOOLS[0];
+      setScope(tool.defaultScope);
+      document.getElementById('input-book').value = tool.sampleBook;
+      if (tool.defaultScope === 'chapter') {
+        document.getElementById('input-chapter').value = tool.sampleChapter;
+      }
+      document.getElementById('input-notes').value = tool.sampleNotes;
+      showToast('Sample chapter loaded!');
+      if (autoRun) {
+        document.getElementById('generator-form').requestSubmit();
+      }
+    }
+
+    // Launch preset directly from Hub dashboard
+    function launchPreset(toolId, book, chapter, scope, difficulty, notes) {
+      openToolWorkspace(toolId);
+      setScope(scope);
+      document.getElementById('input-book').value = book;
+      if (scope === 'chapter') {
+        document.getElementById('input-chapter').value = chapter;
+      }
+      document.getElementById('input-difficulty').value = difficulty;
+      document.getElementById('input-notes').value = notes;
+      document.getElementById('generator-form').requestSubmit();
+    }
+
+    // Toggle Answer Key visibility
+    function toggleAnswerKey() {
+      state.showAnswers = !state.showAnswers;
+      const sheet = document.getElementById('printable-sheet');
+      const label = document.getElementById('toggle-answers-label');
+      const btn = document.getElementById('toggle-answers-btn');
+
+      if (state.showAnswers) {
+        sheet.classList.remove('hide-answers');
+        label.textContent = 'Answers: Visible';
+        btn.classList.remove('bg-amber-50', 'border-amber-200', 'text-amber-800');
+        btn.classList.add('bg-slate-50', 'border-slate-200', 'text-slate-700');
+      } else {
+        sheet.classList.add('hide-answers');
+        label.textContent = 'Answers: Hidden (Student Copy)';
+        btn.classList.remove('bg-slate-50', 'border-slate-200', 'text-slate-700');
+        btn.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800');
+      }
+    }
+
+    // Build Structured JSON Schema & Prompt for Gemini API
+    function buildGeminiPromptAndSchema(toolId, meta) {
+      const scopeDesc = meta.scope === 'book'
+        ? `the ENTIRE BOOK "${meta.book}" (organize systematically across all major chapters/units of this book)`
+        : `Chapter/Topic "${meta.chapter}" from the book "${meta.book}"`;
+
+      const mathGuidance = `Use clean standard mathematical notation. For inline math equations or formulas, wrap expressions cleanly in single dollar signs like $F = ma$ or $E = \\frac{1}{4\\pi\\varepsilon_0}\\frac{q}{r^2}$ so KaTeX renders them cleanly. Avoid markdown code fences inside JSON string values.`;
+
+      if (toolId === 'flowchart') {
+        return {
+          systemInstruction: `You are an expert curriculum designer and visual educator. Create a crystal-clear hierarchical concept flowchart and study summary. ${mathGuidance}`,
+          prompt: `Generate a structured visual concept flowchart and breakdown for ${scopeDesc}. Difficulty: ${meta.difficulty}. Depth: ${meta.count}. Extra instructions: ${meta.notes || 'None'}.
+Include 1 central root concept, 3 to 5 primary branches, and 2 to 4 detailed child steps/sub-concepts under each branch, plus key takeaways.`,
+          schema: {
+            type: "OBJECT",
+            properties: {
+              title: { type: "STRING" },
+              subtitle: { type: "STRING" },
+              rootNode: {
+                type: "OBJECT",
+                properties: {
+                  label: { type: "STRING" },
+                  summary: { type: "STRING" }
+                },
+                required: ["label", "summary"]
+              },
+              branches: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    title: { type: "STRING" },
+                    tag: { type: "STRING" },
+                    description: { type: "STRING" },
+                    steps: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          nodeTitle: { type: "STRING" },
+                          detail: { type: "STRING" },
+                          formulaOrKeyword: { type: "STRING" }
+                        },
+                        required: ["nodeTitle", "detail"]
+                      }
+                    }
+                  },
+                  required: ["title", "description", "steps"]
+                }
+              },
+              keyConnections: {
+                type: "ARRAY",
+                items: { type: "STRING" }
+              }
+            },
+            required: ["title", "subtitle", "rootNode", "branches", "keyConnections"]
+          }
+        };
+      }
+
+      if (toolId === 'revision') {
+        return {
+          systemInstruction: `You are an academic topper and master teacher creating high-yield rapid revision notes. Make them concise, accurate, and exam-ready. ${mathGuidance}`,
+          prompt: `Create a Rapid Revision Sheet for ${scopeDesc}. Difficulty: ${meta.difficulty}. Depth: ${meta.count}. Extra instructions: ${meta.notes || 'None'}.
+Provide structured sections: Core Concepts & Definitions, Essential Formulas / Laws / Rules, Common Exam Traps & Misconceptions, and Memory Hooks / Mnemonics.`,
+          schema: {
+            type: "OBJECT",
+            properties: {
+              title: { type: "STRING" },
+              subtitle: { type: "STRING" },
+              overview: { type: "STRING" },
+              sections: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    heading: { type: "STRING" },
+                    badge: { type: "STRING" },
+                    points: {
+                      type: "ARRAY",
+                      items: {
+                        type: "OBJECT",
+                        properties: {
+                          term: { type: "STRING" },
+                          explanation: { type: "STRING" },
+                          formulaOrExample: { type: "STRING" }
+                        },
+                        required: ["term", "explanation"]
+                      }
+                    }
+                  },
+                  required: ["heading", "points"]
+                }
+              },
+              examTips: {
+                type: "ARRAY",
+                items: { type: "STRING" }
+              }
+            },
+            required: ["title", "subtitle", "overview", "sections", "examTips"]
+          }
+        };
+      }
+
+      if (toolId === 'oral_viva') {
+        const qCount = meta.count === 'Concise' ? 8 : meta.count === 'Comprehensive' ? 16 : 12;
+        return {
+          systemInstruction: `You are a seasoned oral examiner conducting a viva-voce examination. Craft sharp conceptual questions, expected crisp answers, and follow-up probing questions. ${mathGuidance}`,
+          prompt: `Generate ${qCount} Oral & Viva-Voce questions for ${scopeDesc}. Difficulty: ${meta.difficulty}. Extra instructions: ${meta.notes || 'None'}.`,
+          schema: {
+            type: "OBJECT",
+            properties: {
+              title: { type: "STRING" },
+              subtitle: { type: "STRING" },
+              examinerNote: { type: "STRING" },
+              questions: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    topicTag: { type: "STRING" },
+                    question: { type: "STRING" },
+                    modelAnswer: { type: "STRING" },
+                    followUpProbe: { type: "STRING" }
+                  },
+                  required: ["topicTag", "question", "modelAnswer", "followUpProbe"]
+                }
+              }
+            },
+            required: ["title", "subtitle", "examinerNote", "questions"]
+          }
+        };
+      }
+
+      // Default structured schema for Worksheet, Homework, and Whole Book Worksheet Suite
+      const toolLabel = toolId === 'homework'
+        ? 'Homework Assignment'
+        : toolId === 'book_worksheets'
+        ? 'Whole Book Comprehensive Worksheet Suite'
+        : 'Practice Worksheet';
+
+      return {
+        systemInstruction: `You are an expert educator creating textbook-grade ${toolLabel}s. Ensure questions are well-graded, clear, accurate, and accompanied by complete step-by-step answers. ${mathGuidance}`,
+        prompt: `Create a ${toolLabel} for ${scopeDesc}. Difficulty: ${meta.difficulty}. Depth: ${meta.count}. Extra instructions: ${meta.notes || 'None'}.
+Organize into logical sections (e.g., if Whole Book, organize unit-by-unit/chapter-by-chapter; if Single Chapter, organize into Section A: Multiple Choice Questions, Section B: Short Answer / Conceptual Questions, Section C: Long Answer / Numericals / Application). Include options array ONLY for MCQs.`,
+        schema: {
+          type: "OBJECT",
+          properties: {
+            title: { type: "STRING" },
+            subtitle: { type: "STRING" },
+            totalMarks: { type: "STRING" },
+            estimatedTime: { type: "STRING" },
+            instructions: {
+              type: "ARRAY",
+              items: { type: "STRING" }
+            },
+            sections: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  sectionTitle: { type: "STRING" },
+                  sectionSubtitle: { type: "STRING" },
+                  items: {
+                    type: "ARRAY",
+                    items: {
+                      type: "OBJECT",
+                      properties: {
+                        type: { type: "STRING", description: "MCQ, Short Answer, Numerical, or Long Answer" },
+                        marks: { type: "STRING" },
+                        question: { type: "STRING" },
+                        options: {
+                          type: "ARRAY",
+                          items: { type: "STRING" },
+                          description: "4 options if MCQ, otherwise empty array"
+                        },
+                        hint: { type: "STRING" },
+                        answer: { type: "STRING", description: "Complete, clear answer and step-by-step explanation" }
+                      },
+                      required: ["type", "marks", "question", "answer"]
+                    }
+                  }
+                },
+                required: ["sectionTitle", "items"]
+              }
+            }
+          },
+          required: ["title", "subtitle", "totalMarks", "estimatedTime", "instructions", "sections"]
+        }
+      };
+    }
+
+    // Call Gemini API with exponential backoff
+    async function fetchGeminiStructured(systemInstruction, prompt, responseSchema) {
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: responseSchema,
+          temperature: 0.4
+        }
+      };
+
+      const delays = [1000, 2000, 4000, 8000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            if (response.status === 429 && attempt < delays.length) {
+              await new Promise(res => setTimeout(res, delays[attempt]));
+              continue;
+            }
+            throw new Error(`API returned status ${response.status}`);
+          }
+
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error("Empty response from AI model");
+          return JSON.parse(rawText);
+        } catch (err) {
+          if (attempt === delays.length) throw err;
+          await new Promise(res => setTimeout(res, delays[attempt]));
+        }
+      }
+    }
+
+    // Handle Form Submission & Generation
+    async function handleGenerate(event) {
+      event.preventDefault();
+
+      const book = document.getElementById('input-book').value.trim();
+      const chapter = document.getElementById('input-chapter').value.trim();
+      const difficulty = document.getElementById('input-difficulty').value;
+      const count = document.getElementById('input-count').value;
+      const notes = document.getElementById('input-notes').value.trim();
+
+      if (!book) {
+        showToast('Please enter a Book Title.', 'error');
+        return;
+      }
+      if (state.scope === 'chapter' && !chapter) {
+        showToast('Please enter a Chapter Name or switch to Whole Book.', 'error');
+        return;
+      }
+
+      const tool = TOOLS.find(t => t.id === state.activeToolId) || TOOLS[0];
+      const meta = {
+        toolId: tool.id,
+        toolName: tool.name,
+        book,
+        chapter,
+        scope: state.scope,
+        difficulty,
+        count,
+        notes
+      };
+
+      // Update UI to Loading State
+      const genBtn = document.getElementById('generate-btn');
+      genBtn.disabled = true;
+      genBtn.classList.add('opacity-70', 'cursor-not-allowed');
+
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('printable-wrapper').classList.add('hidden');
+      document.getElementById('output-toolbar').classList.add('hidden');
+      document.getElementById('oral-quiz-container').classList.add('hidden');
+      document.getElementById('loading-state').classList.remove('hidden');
+      document.getElementById('loading-title').textContent = `Generating ${tool.shortName} for ${meta.scope === 'book' ? book : chapter}...`;
+
+      try {
+        const { systemInstruction, prompt, schema } = buildGeminiPromptAndSchema(tool.id, meta);
+        const data = await fetchGeminiStructured(systemInstruction, prompt, schema);
+
+        state.lastGeneratedData = data;
+        state.lastMeta = meta;
+        state.oralQuizMode = false;
+        state.oralQuizIndex = 0;
+        state.oralQuizRevealed = false;
+
+        renderGeneratedDocument(tool.id, data, meta);
+
+        document.getElementById('loading-state').classList.add('hidden');
+        document.getElementById('output-toolbar').classList.remove('hidden');
+        document.getElementById('printable-wrapper').classList.remove('hidden');
+        showToast(`${tool.shortName} generated! Ready for 1-click PDF.`, 'success');
+      } catch (error) {
+        document.getElementById('loading-state').classList.add('hidden');
+        document.getElementById('empty-state').classList.remove('hidden');
+        showToast('Generation interrupted. Please try again.', 'error');
+      } finally {
+        genBtn.disabled = false;
+        genBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+      }
+    }
+
+    // Escape HTML safely while preserving KaTeX delimiters
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Render KaTeX equations inside the generated document
+    function renderMathInContainer(el) {
+      if (window.renderMathInElement) {
+        try {
+          window.renderMathInElement(el, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false },
+              { left: '\\(', right: '\\)', display: false },
+              { left: '\\[', right: '\\]', display: true }
+            ],
+            throwOnError: false
+          });
+        } catch (e) {
+          // Fallback gracefully if an expression has unusual syntax
+        }
+      }
+    }
+
+    // Render Document Header shared across all PDF outputs
+    function buildDocumentHeaderHtml(data, meta) {
+      const scopeLabel = meta.scope === 'book' ? 'Whole Book Edition' : escapeHtml(meta.chapter);
+      const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+      return `
+        <div class="border-b-2 border-slate-900 pb-5 mb-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-700 mb-1.5">
+            <span>EduShell AI • ${escapeHtml(meta.toolName)}</span>
+            <span>Level: ${escapeHtml(meta.difficulty)} • ${today}</span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
+            ${escapeHtml(data.title || meta.toolName)}
+          </h1>
+          <p class="text-xs sm:text-sm font-medium text-slate-600 mt-1">
+            Book: <span class="text-slate-900 font-semibold">${escapeHtml(meta.book)}</span>
+            ${meta.scope === 'chapter' ? ` &nbsp;|&nbsp; Chapter: <span class="text-slate-900 font-semibold">${scopeLabel}</span>` : ` &nbsp;|&nbsp; <span class="text-emerald-700 font-semibold">Complete Book Coverage</span>`}
+          </p>
+          ${data.subtitle ? `<p class="text-xs text-slate-500 mt-1.5">${escapeHtml(data.subtitle)}</p>` : ''}
+        </div>
+      `;
+    }
+
+    // Main Renderer Dispatcher
+    function renderGeneratedDocument(toolId, data, meta) {
+      const sheet = document.getElementById('printable-sheet');
+      sheet.classList.toggle('hide-answers', !state.showAnswers);
+
+      let bodyHtml = buildDocumentHeaderHtml(data, meta);
+
+      if (toolId === 'flowchart') {
+        bodyHtml += renderFlowchartHtml(data);
+      } else if (toolId === 'revision') {
+        bodyHtml += renderRevisionHtml(data);
+      } else if (toolId === 'oral_viva') {
+        bodyHtml += renderOralVivaHtml(data);
+      } else {
+        bodyHtml += renderWorksheetOrHomeworkHtml(data);
+      }
+
+      // Clean Document Footer for PDF
+      bodyHtml += `
+        <div class="mt-10 pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
+          <span>Generated by EduShell AI Study Studio</span>
+          <span>${escapeHtml(meta.book)} ${meta.chapter ? '— ' + escapeHtml(meta.chapter) : ''}</span>
+        </div>
+      `;
+
+      sheet.innerHTML = bodyHtml;
+      renderMathInContainer(sheet);
+    }
+
+    // 1. Render Worksheet / Homework / Whole Book Pack HTML
+    function renderWorksheetOrHomeworkHtml(data) {
+      let qCounter = 1;
+      const metaBar = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-6 text-xs">
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Student Name</span>
+            <span class="font-medium text-slate-700">_____________________</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Date / Roll No.</span>
+            <span class="font-medium text-slate-700">_____________________</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Time Allowed</span>
+            <span class="font-bold text-slate-900">${escapeHtml(data.estimatedTime || '45 Mins')}</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-semibold">Max Marks</span>
+            <span class="font-bold text-slate-900">${escapeHtml(data.totalMarks || '30 Marks')}</span>
+          </div>
+        </div>
+      `;
+
+      const instructionsHtml = (data.instructions && data.instructions.length)
+        ? `
+          <div class="mb-6 bg-indigo-50/50 border border-indigo-100 rounded-xl p-3.5 text-xs text-slate-700">
+            <p class="font-bold text-slate-900 mb-1">General Instructions:</p>
+            <ul class="list-disc list-inside space-y-0.5 text-slate-600">
+              ${data.instructions.map(inst => `<li>${escapeHtml(inst)}</li>`).join('')}
+            </ul>
+          </div>
+        ` : '';
+
+      const sectionsHtml = (data.sections || []).map(sec => `
+        <div class="mb-8">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2 mb-4 pdf-page-break">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">${escapeHtml(sec.sectionTitle)}</h2>
+              ${sec.sectionSubtitle ? `<p class="text-xs text-slate-500">${escapeHtml(sec.sectionSubtitle)}</p>` : ''}
+            </div>
+          </div>
+
+          <div class="space-y-5">
+            ${(sec.items || []).map(item => {
+              const num = qCounter++;
+              const hasOptions = Array.isArray(item.options) && item.options.length > 0;
+              return `
+                <div class="pdf-page-break border border-slate-200/80 rounded-xl p-4 bg-white">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-2.5">
+                      <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-900 text-white text-xs font-bold shrink-0 mt-0.5">
+                        ${num}
+                      </span>
+                      <div class="text-sm font-medium text-slate-900 leading-relaxed">
+                        ${escapeHtml(item.question)}
+                      </div>
+                    </div>
+                    <span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                      ${escapeHtml(item.type)} • ${escapeHtml(item.marks)}
+                    </span>
+                  </div>
+
+                  ${hasOptions ? `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pl-8 text-xs sm:text-sm text-slate-700">
+                      ${item.options.map((opt, idx) => `
+                        <div class="px-3 py-1.5 rounded-lg border border-slate-200/80 bg-slate-50/60">
+                          <span class="font-bold text-slate-900 mr-1.5">(${String.fromCharCode(65 + idx)})</span>
+                          ${escapeHtml(opt)}
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+
+                  ${item.hint ? `
+                    <p class="mt-2.5 pl-8 text-xs text-slate-500 italic">
+                      <span class="font-semibold not-italic text-slate-600">Hint:</span> ${escapeHtml(item.hint)}
+                    </p>
+                  ` : ''}
+
+                  <div class="answer-block mt-3 ml-8 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs sm:text-sm text-slate-800">
+                    <span class="font-bold text-emerald-800 uppercase text-[11px] tracking-wide block mb-0.5">Answer & Solution:</span>
+                    <div class="leading-relaxed">${escapeHtml(item.answer)}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      return metaBar + instructionsHtml + sectionsHtml;
+    }
+
+    // 2. Render Oral & Viva Question Bank HTML
+    function renderOralVivaHtml(data) {
+      const noteHtml = data.examinerNote
+        ? `<div class="mb-6 p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900">
+             <span class="font-bold">Examiner Strategy:</span> ${escapeHtml(data.examinerNote)}
+           </div>`
+        : '';
+
+      const questionsHtml = (data.questions || []).map((q, i) => `
+        <div class="pdf-page-break mb-4 border border-slate-200 rounded-xl p-4 bg-white">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-bold text-indigo-700">Viva Q${i + 1}</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(q.topicTag)}</span>
+          </div>
+          <p class="text-sm font-bold text-slate-900 leading-relaxed">${escapeHtml(q.question)}</p>
+
+          <div class="answer-block mt-3 space-y-2">
+            <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs sm:text-sm text-slate-800">
+              <span class="font-bold text-emerald-800 text-[11px] uppercase block mb-0.5">Model Oral Response:</span>
+              ${escapeHtml(q.modelAnswer)}
+            </div>
+            ${q.followUpProbe ? `
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
+                <span class="font-bold text-slate-900">Follow-up Examiner Probe:</span> ${escapeHtml(q.followUpProbe)}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      return noteHtml + questionsHtml;
+    }
+
+    // Interactive Oral Quiz Flashcard Mode
+    function toggleOralQuizMode() {
+      if (!state.lastGeneratedData || state.activeToolId !== 'oral_viva') return;
+      state.oralQuizMode = !state.oralQuizMode;
+      state.oralQuizIndex = 0;
+      state.oralQuizRevealed = false;
+
+      const quizContainer = document.getElementById('oral-quiz-container');
+      const printableWrap = document.getElementById('printable-wrapper');
+      const label = document.getElementById('quiz-mode-label');
+
+      if (state.oralQuizMode) {
+        quizContainer.classList.remove('hidden');
+        printableWrap.classList.add('hidden');
+        label.textContent = 'Exit Drill to Document View';
+        renderOralQuizCard();
+      } else {
+        quizContainer.classList.add('hidden');
+        printableWrap.classList.remove('hidden');
+        label.textContent = 'Interactive Oral Drill';
+      }
+    }
+
+    function renderOralQuizCard() {
+      const container = document.getElementById('oral-quiz-container');
+      const questions = state.lastGeneratedData?.questions || [];
+      if (!questions.length) return;
+
+      const q = questions[state.oralQuizIndex];
+      const total = questions.length;
+
+      container.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">
+              Oral Flashcard ${state.oralQuizIndex + 1} of ${total}
+            </span>
+            <span class="text-xs font-medium text-slate-500">${escapeHtml(q.topicTag)}</span>
+          </div>
+          <button onclick="toggleOralQuizMode()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
+            Back to Full Sheet ✕
+          </button>
+        </div>
+
+        <div class="py-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-2">Examiner Asks:</p>
+          <h3 class="text-lg sm:text-xl font-bold text-slate-900 leading-snug">${escapeHtml(q.question)}</h3>
+        </div>
+
+        ${state.oralQuizRevealed ? `
+          <div class="space-y-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+            <div>
+              <p class="text-xs font-bold uppercase text-emerald-800 mb-1">Ideal Viva Answer:</p>
+              <p class="text-sm text-slate-900 leading-relaxed">${escapeHtml(q.modelAnswer)}</p>
+            </div>
+            ${q.followUpProbe ? `
+              <div class="pt-2.5 border-t border-emerald-200/80">
+                <p class="text-xs font-bold text-amber-900">Watch out for Follow-up Question:</p>
+                <p class="text-xs sm:text-sm text-slate-800 mt-0.5">${escapeHtml(q.followUpProbe)}</p>
+              </div>
+            ` : ''}
+          </div>
+        ` : `
+          <button onclick="revealOralQuizAnswer()" class="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-2xs transition-colors">
+            Reveal Model Answer & Follow-up
+          </button>
+        `}
+
+        <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+          <button
+            onclick="stepOralQuiz(-1)"
+            ${state.oralQuizIndex === 0 ? 'disabled' : ''}
+            class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            ← Previous
+          </button>
+          <div class="flex gap-1">
+            ${questions.map((_, idx) => `
+              <span class="w-2 h-2 rounded-full ${idx === state.oralQuizIndex ? 'bg-indigo-600' : 'bg-slate-200'}"></span>
+            `).join('')}
+          </div>
+          <button
+            onclick="stepOralQuiz(1)"
+            ${state.oralQuizIndex === total - 1 ? 'disabled' : ''}
+            class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-40"
+          >
+            Next Question →
+          </button>
+        </div>
+      `;
+      renderMathInContainer(container);
+    }
+
+    function revealOralQuizAnswer() {
+      state.oralQuizRevealed = true;
+      renderOralQuizCard();
+    }
+
+    function stepOralQuiz(delta) {
+      const total = (state.lastGeneratedData?.questions || []).length;
+      state.oralQuizIndex = Math.max(0, Math.min(total - 1, state.oralQuizIndex + delta));
+      state.oralQuizRevealed = false;
+      renderOralQuizCard();
+    }
+
+    // 3. Render Rapid Revision Sheet HTML
+    function renderRevisionHtml(data) {
+      const overviewHtml = data.overview
+        ? `<div class="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
+             <span class="font-bold text-slate-900">Big Picture Summary: </span>${escapeHtml(data.overview)}
+           </div>`
+        : '';
+
+      const sectionsHtml = (data.sections || []).map(sec => `
+        <div class="mb-6 pdf-page-break">
+          <div class="flex items-center gap-2 mb-3">
+            <h2 class="text-base font-bold text-slate-900">${escapeHtml(sec.heading)}</h2>
+            ${sec.badge ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-100">${escapeHtml(sec.badge)}</span>` : ''}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${(sec.points || []).map(pt => `
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col justify-between">
+                <div>
+                  <h3 class="text-xs sm:text-sm font-bold text-indigo-700">${escapeHtml(pt.term)}</h3>
+                  <p class="text-xs text-slate-700 mt-1 leading-relaxed">${escapeHtml(pt.explanation)}</p>
+                </div>
+                ${pt.formulaOrExample ? `
+                  <div class="mt-2.5 pt-2 border-t border-slate-100 font-mono text-xs text-slate-900 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                    ${escapeHtml(pt.formulaOrExample)}
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      const tipsHtml = (data.examTips && data.examTips.length)
+        ? `
+          <div class="pdf-page-break mt-6 p-4 rounded-xl bg-amber-50/80 border border-amber-200">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900 mb-2">Last-Minute Exam Checklist & Memory Hooks</h3>
+            <ul class="list-disc list-inside space-y-1 text-xs sm:text-sm text-slate-800">
+              ${data.examTips.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
+            </ul>
+          </div>
+        ` : '';
+
+      return overviewHtml + sectionsHtml + tipsHtml;
+    }
+
+    // 4. Render Visual Concept Flowchart (Node-and-Connector Diagram + Summary)
+    function renderFlowchartHtml(data) {
+      const root = data.rootNode || { label: 'Core Concept', summary: '' };
+      const branches = data.branches || [];
+      const branchColors = [
+        { border: 'border-indigo-300', header: 'bg-indigo-600 text-white', pill: 'bg-indigo-50 text-indigo-700', line: '#6366f1' },
+        { border: 'border-emerald-300', header: 'bg-emerald-600 text-white', pill: 'bg-emerald-50 text-emerald-700', line: '#10b981' },
+        { border: 'border-sky-300', header: 'bg-sky-600 text-white', pill: 'bg-sky-50 text-sky-700', line: '#0284c7' },
+        { border: 'border-amber-300', header: 'bg-amber-600 text-white', pill: 'bg-amber-50 text-amber-700', line: '#d97706' },
+        { border: 'border-purple-300', header: 'bg-purple-600 text-white', pill: 'bg-purple-50 text-purple-700', line: '#7c3aed' }
+      ];
+
+      // Central Root Node + SVG Connector Bridge + Multi-Column Branch Flow Tree
+      const rootNodeHtml = `
+        <div class="flex flex-col items-center mb-2 pdf-page-break">
+          <div class="max-w-lg w-full rounded-2xl bg-slate-900 text-white p-4 sm:p-5 text-center shadow-sm border-2 border-indigo-500">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-indigo-300 block mb-1">Central Concept</span>
+            <h2 class="text-base sm:text-lg font-extrabold">${escapeHtml(root.label)}</h2>
+            <p class="text-xs text-slate-300 mt-1">${escapeHtml(root.summary)}</p>
+          </div>
+          <!-- Vertical Downward Connector SVG -->
+          <svg class="w-12 h-8 text-slate-400" viewBox="0 0 48 32" fill="none">
+            <line x1="24" y1="0" x2="24" y2="26" stroke="currentColor" stroke-width="2.2" />
+            <polygon points="19,24 29,24 24,31" fill="currentColor" />
+          </svg>
+          <div class="w-4/5 h-0.5 bg-slate-300 rounded-full mb-4"></div>
+        </div>
+      `;
+
+      const branchesHtml = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+          ${branches.map((b, idx) => {
+            const theme = branchColors[idx % branchColors.length];
+            return `
+              <div class="pdf-page-break rounded-2xl border-2 ${theme.border} bg-white overflow-hidden flex flex-col">
+                <div class="${theme.header} px-4 py-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold uppercase opacity-90">Branch ${idx + 1} ${b.tag ? '• ' + escapeHtml(b.tag) : ''}</span>
+                  </div>
+                  <h3 class="text-sm sm:text-base font-bold mt-0.5">${escapeHtml(b.title)}</h3>
+                  <p class="text-xs opacity-90 mt-0.5">${escapeHtml(b.description)}</p>
+                </div>
+
+                <!-- Step-by-step connected flow nodes -->
+                <div class="p-4 space-y-2 flex-1 bg-slate-50/50">
+                  ${(b.steps || []).map((step, sIdx) => `
+                    <div>
+                      <div class="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs font-bold text-slate-900">${sIdx + 1}. ${escapeHtml(step.nodeTitle)}</span>
+                          ${step.formulaOrKeyword ? `<span class="text-[11px] font-mono px-2 py-0.5 rounded ${theme.pill} font-semibold">${escapeHtml(step.formulaOrKeyword)}</span>` : ''}
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">${escapeHtml(step.detail)}</p>
+                      </div>
+                      ${sIdx < (b.steps.length - 1) ? `
+                        <div class="flex justify-center py-0.5">
+                          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 13.5L12 21m0 0l-7.5-7.5M12 21V3" />
+                          </svg>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      const connectionsHtml = (data.keyConnections && data.keyConnections.length)
+        ? `
+          <div class="pdf-page-break p-4 rounded-xl bg-sky-50/70 border border-sky-200">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-sky-900 mb-2">Cross-Concept Links & Flow Takeaways</h3>
+            <ul class="list-disc list-inside space-y-1 text-xs sm:text-sm text-slate-800">
+              ${data.keyConnections.map(c => `<li>${escapeHtml(c)}</li>`).join('')}
+            </ul>
+          </div>
+        ` : '';
+
+      return rootNodeHtml + branchesHtml + connectionsHtml;
+    }
+
+    // Copy Plain Text to Clipboard using execCommand fallback
+    function copyGeneratedText() {
+      const sheet = document.getElementById('printable-sheet');
+      if (!sheet || !sheet.innerText.trim()) return;
+
+      const textarea = document.createElement('textarea');
+      textarea.value = sheet.innerText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied formatted study resource to clipboard!', 'success');
+      } catch (err) {
+        showToast('Unable to copy text automatically.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // One-Click PDF Export using html2pdf.js (with clean print fallback)
+    async function exportToPDF() {
+      const element = document.getElementById('printable-sheet');
+      const meta = state.lastMeta;
+      if (!element || !meta) return;
+
+      // Ensure printable sheet is visible if user was in Oral Quiz card mode
+      if (state.oralQuizMode) {
+        toggleOralQuizMode();
+      }
+
+      const btn = document.getElementById('download-pdf-btn');
+      const btnText = document.getElementById('pdf-btn-text');
+      const originalText = btnText.textContent;
+
+      btn.disabled = true;
+      btnText.textContent = 'Preparing PDF...';
+
+      const safeBook = meta.book.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_').slice(0, 28);
+      const safeTopic = meta.chapter
+        ? meta.chapter.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_').slice(0, 28)
+        : 'Whole_Book';
+      const suffix = state.showAnswers ? 'Solved' : 'Worksheet';
+      const filename = `EduShell_${safeBook}_${safeTopic}_${suffix}.pdf`;
+
+      const opt = {
+        margin:       [10, 10, 12, 10],
+        filename:     filename,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true, logging: false },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
+      };
+
+      try {
+        if (window.html2pdf) {
+          await window.html2pdf().set(opt).from(element).save();
+          showToast(`Downloaded ${filename}`, 'success');
+        } else {
+          window.print();
+        }
+      } catch (err) {
+        window.print();
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = originalText;
+      }
+    }
+  </script>
+</body>
+</html>
